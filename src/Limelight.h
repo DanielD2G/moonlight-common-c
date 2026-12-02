@@ -169,6 +169,12 @@ typedef struct _DECODE_UNIT {
     // long prior to display.
     uint64_t presentationTimeUs;
 
+    // CLUE: host capture time of the frame in host monotonic microseconds, from the
+    // x-ss-video.captureTiming extension (Vibepollo/ClueHost). Zero when the host did
+    // not negotiate it or has no timestamp for this frame. Convert to the local clock
+    // with LiGetHostClockOffset().
+    uint64_t hostCaptureTimeUs;
+
     // Original RTP timestamp in 90kHz units. Useful when using APIs that deal with integer
     // time such as Apple's CMTime. To exactly recover the RTP timestamp, use something like
     // CMTimeMake((int64_t)du->rtpTimestamp, 90000);
@@ -1029,6 +1035,12 @@ void LiRequestIdrFrame(void);
 #define LI_FF_PEN_TOUCH_EVENTS        0x01 // LiSendTouchEvent()/LiSendPenEvent() supported
 #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
 uint32_t LiGetHostFeatureFlags(void);
+
+// CLUE: offset of the host capture clock relative to LiGetMicroseconds() (host - local), in
+// microseconds, and the round trip of the sample it came from. Estimated from the
+// captureTiming clock exchange on the control stream (minimum-RTT sample of the last few
+// seconds). Returns false until the host has answered at least once.
+bool LiGetHostClockOffset(int64_t* offsetUs, uint32_t* rttUs);
 
 #ifdef __cplusplus
 }

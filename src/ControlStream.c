@@ -297,6 +297,20 @@ static bool supportsIdrFrameRequest;
 #define LOSS_REPORT_INTERVAL_MS 50
 #define PERIODIC_PING_INTERVAL_MS 100
 
+// CLUE: captureTiming clock exchange (Vibepollo/ClueHost). The request carries our
+// LiGetMicroseconds() send time; the reply echoes it with the host receive and send times
+// on the host capture clock. Offset = host - local from the minimum-RTT recent sample.
+#define SS_CAPTURE_CLOCK_REQUEST_PTYPE 0x5510
+#define SS_CAPTURE_CLOCK_REPLY_PTYPE 0x5511
+#define CAPTURE_CLOCK_SAMPLES 32
+static struct { int64_t offsetUs; uint32_t rttUs; } captureClockSamples[CAPTURE_CLOCK_SAMPLES];
+static int captureClockSampleCount;
+static int captureClockSampleNext;
+static volatile int64_t hostClockOffsetUs;
+static volatile uint32_t hostClockRttUs;
+static volatile bool hostClockValid;
+static unsigned int captureClockTick;
+
 // Initializes the control stream
 int initializeControlStream(void) {
     stopping = false;
@@ -343,6 +357,10 @@ int initializeControlStream(void) {
 
     lastGoodFrame = 0;
     lastSeenFrame = 0;
+    captureClockSampleCount = 0;
+    captureClockSampleNext = 0;
+    hostClockValid = false;
+    captureClockTick = 0;
     disconnectPending = false;
     intervalGoodFrameCount = 0;
     intervalTotalFrameCount = 0;
@@ -1101,6 +1119,67 @@ static void queueAsyncCallback(PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr, int packetLe
     }
 }
 
+// CLUE: unsequenced and unreliable on purpose, a lost sample is simply skipped
+static void sendCaptureClockRequest(void) {
+    char payload[8];
+    BYTE_BUFFER bb;
+
+    BbInitializeWrappedBuffer(&bb, payload, 0, sizeof(payload), BYTE_ORDER_LITTLE);
+    BbPut64(&bb, PltGetMicroseconds());
+    sendMessageEnet(SS_CAPTURE_CLOCK_REQUEST_PTYPE, sizeof(payload), payload,
+                    CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, false);
+}
+
+static void handleCaptureClockReply(PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr, int packetLength, uint64_t localReceiveUs) {
+    BYTE_BUFFER bb;
+    uint64_t localSendUs, hostReceiveUs, hostSendUs;
+    int64_t rttUs, offsetUs;
+    int i, best;
+
+    if (packetLength < (int)sizeof(*ctlHdr) + 24) {
+        return;
+    }
+    BbInitializeWrappedBuffer(&bb, (char*)ctlHdr, sizeof(*ctlHdr), packetLength - sizeof(*ctlHdr), BYTE_ORDER_LITTLE);
+    BbGet64(&bb, &localSendUs);
+    BbGet64(&bb, &hostReceiveUs);
+    BbGet64(&bb, &hostSendUs);
+
+    rttUs = (int64_t)(localReceiveUs - localSendUs) - (int64_t)(hostSendUs - hostReceiveUs);
+    if (localSendUs == 0 || hostReceiveUs == 0 || rttUs < 0 || rttUs > 1000000) {
+        return;
+    }
+    offsetUs = ((int64_t)(hostReceiveUs - localSendUs) + (int64_t)(hostSendUs - localReceiveUs)) / 2;
+
+    captureClockSamples[captureClockSampleNext].offsetUs = offsetUs;
+    captureClockSamples[captureClockSampleNext].rttUs = (uint32_t)rttUs;
+    captureClockSampleNext = (captureClockSampleNext + 1) % CAPTURE_CLOCK_SAMPLES;
+    if (captureClockSampleCount < CAPTURE_CLOCK_SAMPLES) {
+        captureClockSampleCount++;
+    }
+
+    // The sample with the shortest round trip has the least queueing asymmetry
+    best = 0;
+    for (i = 1; i < captureClockSampleCount; i++) {
+        if (captureClockSamples[i].rttUs < captureClockSamples[best].rttUs) {
+            best = i;
+        }
+    }
+    hostClockOffsetUs = captureClockSamples[best].offsetUs;
+    hostClockRttUs = captureClockSamples[best].rttUs;
+    hostClockValid = true;
+}
+
+bool LiGetHostClockOffset(int64_t* offsetUs, uint32_t* rttUs) {
+    if (!hostClockValid) {
+        return false;
+    }
+    *offsetUs = hostClockOffsetUs;
+    if (rttUs != NULL) {
+        *rttUs = hostClockRttUs;
+    }
+    return true;
+}
+
 static void controlReceiveThreadFunc(void* context) {
     int err;
 
@@ -1261,6 +1340,13 @@ static void controlReceiveThreadFunc(void* context) {
             enet_packet_destroy(event.packet);
 
             // All below codepaths must free ctlHdr!!!
+
+            // CLUE: captureTiming clock reply
+            if (ctlHdr->type == SS_CAPTURE_CLOCK_REPLY_PTYPE) {
+                handleCaptureClockReply(ctlHdr, packetLength, PltGetMicroseconds());
+                free(ctlHdr);
+                continue;
+            }
 
             // Process HDR data immediately to update global HDR enabled state and HDR metadata.
             // The actual client callback will be invoked in the async callback thread.
@@ -1436,6 +1522,11 @@ static void lossStatsThreadFunc(void* context) {
                 Limelog("Loss Stats: Transaction failed: %d\n", (int)LastSocketError());
                 ListenerCallbacks.connectionTerminated(LastSocketFail());
                 return;
+            }
+
+            // CLUE: refresh the host clock offset 5 times a second
+            if (CaptureTimingEnabled && (++captureClockTick % 2) == 0) {
+                sendCaptureClockRequest();
             }
 
             // Wait a bit

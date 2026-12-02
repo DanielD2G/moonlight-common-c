@@ -1146,6 +1146,9 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             SunshineFeatureFlags = 0;
         }
 
+        // CLUE: Vibepollo/ClueHost can stamp each frame with its capture time
+        HostSupportsCaptureTiming = strstr(response.payload, "x-ss-video.captureTiming:1") != NULL;
+
         // Look for the Sunshine encryption flags in the SDP attributes
         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {
             EncryptionFeaturesSupported = 0;

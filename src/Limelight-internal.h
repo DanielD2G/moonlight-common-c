@@ -43,6 +43,9 @@ extern SS_PING VideoPingPayload;
 extern uint32_t ControlConnectData;
 
 extern uint32_t SunshineFeatureFlags;
+// CLUE: the host advertised x-ss-video.captureTiming / we asked for it in the ANNOUNCE
+extern bool HostSupportsCaptureTiming;
+extern bool CaptureTimingEnabled;
 
 // Encryption flags shared by Sunshine and Moonlight in RTSP
 #define SS_ENC_CONTROL_V2 0x01

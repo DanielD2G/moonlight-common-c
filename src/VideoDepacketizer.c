@@ -19,6 +19,7 @@ static uint16_t lastPacketPayloadLength;
 static bool strictIdrFrameWait;
 static uint64_t syntheticPtsBaseUs;
 static uint16_t frameHostProcessingLatency;
+static uint64_t frameHostCaptureTimeUs; // CLUE: captureTiming extension
 static uint64_t firstPacketReceiveTimeUs;
 static uint64_t firstPacketPresentationTime;
 static uint32_t firstPacketRtpTimestamp;
@@ -71,6 +72,7 @@ void initializeVideoDepacketizer(int pktSize) {
     decodingFrame = false;
     syntheticPtsBaseUs = 0;
     frameHostProcessingLatency = 0;
+    frameHostCaptureTimeUs = 0;
     firstPacketReceiveTimeUs = 0;
     firstPacketPresentationTime = 0;
     firstPacketRtpTimestamp = 0;
@@ -485,6 +487,7 @@ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
             qdu->decodeUnit.frameType = frameType;
             qdu->decodeUnit.frameNumber = frameNumber;
             qdu->decodeUnit.frameHostProcessingLatency = frameHostProcessingLatency;
+            qdu->decodeUnit.hostCaptureTimeUs = frameHostCaptureTimeUs;
             qdu->decodeUnit.receiveTimeUs = firstPacketReceiveTimeUs;
             qdu->decodeUnit.presentationTimeUs = firstPacketPresentationTime;
             qdu->decodeUnit.rtpTimestamp = firstPacketRtpTimestamp;
@@ -962,6 +965,16 @@ static void processRtpPayload(PNV_VIDEO_PACKET videoPacket, int length,
         else {
             // Other versions don't have a frame header at all
             frameHeaderSize = 0;
+        }
+
+        // CLUE: with captureTiming negotiated, the 8-byte short header is followed by the host's
+        // 64-bit little-endian capture timestamp (microseconds, 0 = unavailable).
+        frameHostCaptureTimeUs = 0;
+        if (CaptureTimingEnabled && frameHeaderSize == 8 && currentPos.data[0] == 0x01 && currentPos.length >= 16) {
+            BYTE_BUFFER bb;
+            BbInitializeWrappedBuffer(&bb, currentPos.data, currentPos.offset + 8, 8, BYTE_ORDER_LITTLE);
+            BbGet64(&bb, &frameHostCaptureTimeUs);
+            frameHeaderSize = 16;
         }
 
         LC_ASSERT_VT(currentPos.length >= frameHeaderSize);
