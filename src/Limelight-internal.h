@@ -11,6 +11,7 @@
 #include "RtpVideoQueue.h"
 #include "ByteBuffer.h"
 #include "RubylightExt.h" // CLUE
+#include "RlFecReport.h" // CLUE
 
 #include <enet/enet.h>
 

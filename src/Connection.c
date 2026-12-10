@@ -245,6 +245,7 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
 
     // CLUE: read again from this connection's DESCRIBE answer
     HostControlMessages.count = 0;
+    RlFecReportReset();
 
     // Replace missing callbacks with placeholders
     fixupMissingCallbacks(&drCallbacks, &arCallbacks, &clCallbacks);
