@@ -35,6 +35,7 @@ uint32_t ControlConnectData;
 uint32_t SunshineFeatureFlags;
 bool HostSupportsCaptureTiming;
 bool CaptureTimingEnabled;
+RL_CONTROL_LIST HostControlMessages; // CLUE: Rubylight a=x-rl-control ids
 uint32_t EncryptionFeaturesSupported;
 uint32_t EncryptionFeaturesRequested;
 uint32_t EncryptionFeaturesEnabled;
@@ -241,6 +242,9 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
         err = -1;
         goto Cleanup;
     }
+
+    // CLUE: read again from this connection's DESCRIBE answer
+    HostControlMessages.count = 0;
 
     // Replace missing callbacks with placeholders
     fixupMissingCallbacks(&drCallbacks, &arCallbacks, &clCallbacks);

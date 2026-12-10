@@ -10,6 +10,7 @@
 #include "RtpAudioQueue.h"
 #include "RtpVideoQueue.h"
 #include "ByteBuffer.h"
+#include "RubylightExt.h" // CLUE
 
 #include <enet/enet.h>
 
@@ -46,6 +47,8 @@ extern uint32_t SunshineFeatureFlags;
 // CLUE: the host advertised x-ss-video.captureTiming / we asked for it in the ANNOUNCE
 extern bool HostSupportsCaptureTiming;
 extern bool CaptureTimingEnabled;
+// CLUE: the Rubylight control messages the host takes (a=x-rl-control in DESCRIBE)
+extern RL_CONTROL_LIST HostControlMessages;
 
 // Encryption flags shared by Sunshine and Moonlight in RTSP
 #define SS_ENC_CONTROL_V2 0x01

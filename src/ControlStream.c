@@ -2182,6 +2182,35 @@ int LiSendExecServerCmd(uint8_t cmdId) {
                                 false) ? 0 : -1;
 }
 
+// CLUE: Rubylight control messages, sent only to a host that listed them in a=x-rl-control
+bool LiHostSupportsCaptureTiming(void) {
+    return HostSupportsCaptureTiming;
+}
+
+bool LiHostSupportsControlMessage(uint16_t messageType) {
+    return RlControlListHas(&HostControlMessages, messageType);
+}
+
+int LiGetHostControlMessages(uint16_t* ids, int maxIds) {
+    for (int i = 0; i < HostControlMessages.count && i < maxIds; i++) {
+        ids[i] = HostControlMessages.ids[i];
+    }
+    return HostControlMessages.count;
+}
+
+int LiSendHostControlMessage(uint16_t messageType, const void* payload, uint16_t length, bool reliable) {
+    if (!RlControlListHas(&HostControlMessages, messageType)) {
+        return -1;
+    }
+    // Rubylight is a Sunshine host on an encrypted ENet control stream; the encryption path
+    // stages the message in a 256-byte buffer
+    if (!IS_SUNSHINE() || !encryptedControlStream || peer == NULL || stopping || length > 200) {
+        return -2;
+    }
+    return sendMessageEnet((short)messageType, (short)length, payload, CTRL_CHANNEL_GENERIC,
+                           reliable ? ENET_PACKET_FLAG_RELIABLE : 0, false) ? 0 : -2;
+}
+
 bool LiGetCurrentHostDisplayHdrMode(void) {
     return hdrEnabled;
 }

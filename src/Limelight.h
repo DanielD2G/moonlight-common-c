@@ -1042,6 +1042,22 @@ uint32_t LiGetHostFeatureFlags(void);
 // seconds). Returns false until the host has answered at least once.
 bool LiGetHostClockOffset(int64_t* offsetUs, uint32_t* rttUs);
 
+// CLUE: whether the host advertised x-ss-video.captureTiming (Vibepollo/ClueHost).
+bool LiHostSupportsCaptureTiming(void);
+
+// CLUE: Rubylight control messages (docs/control-messages.md in RamazanKara/Rubylight). The
+// host lists the ids it takes in a=x-rl-control lines of its DESCRIBE answer; other hosts list
+// none, and then none of these messages may be sent. Valid once the RTSP handshake is done.
+bool LiHostSupportsControlMessage(uint16_t messageType);
+
+// Copies up to maxIds advertised ids into ids and returns how many the host listed.
+int LiGetHostControlMessages(uint16_t* ids, int maxIds);
+
+// Sends a client-to-host Rubylight control message on the generic control channel, encrypted
+// like the rest of the control stream. Reliable or unreliable (sequenced) as asked. Returns 0
+// on success, -1 when the host did not advertise messageType, -2 without a live control stream.
+int LiSendHostControlMessage(uint16_t messageType, const void* payload, uint16_t length, bool reliable);
+
 #ifdef __cplusplus
 }
 #endif
