@@ -83,6 +83,12 @@ typedef struct _QUEUED_ASYNC_CALLBACK {
             uint8_t left[DS_EFFECT_PAYLOAD_SIZE];
             uint8_t right[DS_EFFECT_PAYLOAD_SIZE];
         } dsAdaptiveTrigger;
+        // CLUE: a control message type the host listed in a=x-rl-control
+        struct {
+            uint16_t messageType;
+            uint16_t length;
+            uint8_t payload[LI_MAX_HOST_CONTROL_PAYLOAD];
+        } hostControlMessage;
     } data;
     LINKED_BLOCKING_QUEUE_ENTRY entry;
 } QUEUED_ASYNC_CALLBACK, *PQUEUED_ASYNC_CALLBACK;
@@ -140,6 +146,9 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 #define IDX_SET_MOTION_EVENT 10
 #define IDX_SET_RGB_LED 11
 #define IDX_DS_ADAPTIVE_TRIGGERS 12
+
+// CLUE: async callback index for host control messages; not an index into packetTypes
+#define IDX_RL_HOST_CONTROL_MESSAGE 1000
 
 #define CONTROL_STREAM_TIMEOUT_SEC 10
 #define CONTROL_STREAM_LINGER_TIMEOUT_SEC 2
@@ -1028,6 +1037,12 @@ static void asyncCallbackThreadFunc(void* context) {
                                                   queuedCb->data.dsAdaptiveTrigger.left,
                                                   queuedCb->data.dsAdaptiveTrigger.right);
             break;
+        case IDX_RL_HOST_CONTROL_MESSAGE:
+            // CLUE: infrequent, delivered in order and never batched
+            ListenerCallbacks.hostControlMessage(queuedCb->data.hostControlMessage.messageType,
+                                                 queuedCb->data.hostControlMessage.payload,
+                                                 queuedCb->data.hostControlMessage.length);
+            break;
         default:
             // Unhandled packet type from queueAsyncCallback()
             LC_ASSERT(false);
@@ -1045,6 +1060,47 @@ static bool needsAsyncCallback(unsigned short packetType) {
            packetType == packetTypes[IDX_SET_RGB_LED] ||
            packetType == packetTypes[IDX_HDR_INFO] ||
            packetType == packetTypes[IDX_DS_ADAPTIVE_TRIGGERS];
+}
+
+// CLUE: true for any type this protocol generation already handles, so a host's
+// a=x-rl-control list can never divert a standard message away from its handler.
+static bool isStandardControlType(unsigned short packetType) {
+    int i;
+
+    for (i = 0; i <= IDX_DS_ADAPTIVE_TRIGGERS; i++) {
+        if (packetType == (unsigned short)packetTypes[i]) {
+            return true;
+        }
+    }
+    return packetType == 0x0001 || packetType == SS_CAPTURE_CLOCK_REPLY_PTYPE;
+}
+
+// CLUE: hands a host control message listed in a=x-rl-control to the client callback
+static void queueHostControlMessage(PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr, int packetLength) {
+    PQUEUED_ASYNC_CALLBACK queuedCb;
+    int payloadLength = packetLength - (int)sizeof(*ctlHdr);
+    int err;
+
+    if (payloadLength < 0 || payloadLength > LI_MAX_HOST_CONTROL_PAYLOAD) {
+        Limelog("Dropping host control message %04x of %d bytes\n", ctlHdr->type, payloadLength);
+        return;
+    }
+
+    queuedCb = malloc(sizeof(*queuedCb));
+    if (!queuedCb) {
+        return;
+    }
+
+    queuedCb->typeIndex = IDX_RL_HOST_CONTROL_MESSAGE;
+    queuedCb->data.hostControlMessage.messageType = ctlHdr->type;
+    queuedCb->data.hostControlMessage.length = (uint16_t)payloadLength;
+    memcpy(queuedCb->data.hostControlMessage.payload, (char*)(ctlHdr + 1), payloadLength);
+
+    err = LbqOfferQueueItem(&asyncCallbackQueue, queuedCb, &queuedCb->entry);
+    if (err != LBQ_SUCCESS) {
+        Limelog("Failed to queue host control message: %d\n", err);
+        free(queuedCb);
+    }
 }
 
 static void queueAsyncCallback(PNVCTL_ENET_PACKET_HEADER_V1 ctlHdr, int packetLength) {
@@ -1344,6 +1400,13 @@ static void controlReceiveThreadFunc(void* context) {
             // CLUE: captureTiming clock reply
             if (ctlHdr->type == SS_CAPTURE_CLOCK_REPLY_PTYPE) {
                 handleCaptureClockReply(ctlHdr, packetLength, PltGetMicroseconds());
+                free(ctlHdr);
+                continue;
+            }
+
+            // CLUE: control messages the host advertised in a=x-rl-control go to the client
+            if (RlControlListHas(&HostControlMessages, ctlHdr->type) && !isStandardControlType(ctlHdr->type)) {
+                queueHostControlMessage(ctlHdr, packetLength);
                 free(ctlHdr);
                 continue;
             }

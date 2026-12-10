@@ -489,6 +489,14 @@ typedef void(*ConnListenerSetAdaptiveTriggers)(uint16_t controllerNumber, uint8_
 // This callback is invoked to set a controller's RGB LED (if present).
 typedef void(*ConnListenerSetControllerLED)(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b);
 
+// CLUE: This callback is invoked for a control message from the host whose type the host
+// listed in its DESCRIBE a=x-rl-control: attribute (see LiHostSupportsControlMessage()).
+// The payload is the message body after the control header, at most
+// LI_MAX_HOST_CONTROL_PAYLOAD bytes (longer messages are dropped). It runs on the control
+// stream's callback thread; the client decodes and validates the payload itself.
+#define LI_MAX_HOST_CONTROL_PAYLOAD 256
+typedef void(*ConnListenerHostControlMessage)(uint16_t messageType, const uint8_t* payload, uint16_t length);
+
 typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerStageStarting stageStarting;
     ConnListenerStageComplete stageComplete;
@@ -503,6 +511,7 @@ typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerSetMotionEventState setMotionEventState;
     ConnListenerSetControllerLED setControllerLED;
     ConnListenerSetAdaptiveTriggers setAdaptiveTriggers;
+    ConnListenerHostControlMessage hostControlMessage; // CLUE
 } CONNECTION_LISTENER_CALLBACKS, *PCONNECTION_LISTENER_CALLBACKS;
 
 // Use this function to zero the connection callbacks when allocated on the stack or heap
