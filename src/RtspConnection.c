@@ -1149,6 +1149,12 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
         // CLUE: Vibepollo/ClueHost can stamp each frame with its capture time
         HostSupportsCaptureTiming = strstr(response.payload, "x-ss-video.captureTiming:1") != NULL;
 
+        // CLUE: Rubylight lists the control messages it takes in a=x-rl-control lines
+        RlParseControlList(response.payload, &HostControlMessages);
+        if (HostControlMessages.count > 0) {
+            Limelog("Host takes %d Rubylight control messages\n", HostControlMessages.count);
+        }
+
         // Look for the Sunshine encryption flags in the SDP attributes
         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {
             EncryptionFeaturesSupported = 0;
