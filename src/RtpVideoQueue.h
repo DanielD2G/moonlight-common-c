@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Video.h"
+#include "RlFecReport.h" // CLUE
 
 typedef struct _RTPV_QUEUE_ENTRY {
     struct _RTPV_QUEUE_ENTRY* next;
@@ -48,6 +49,8 @@ typedef struct _RTP_VIDEO_QUEUE {
     bool receivedOosData;
 
     RTP_VIDEO_STATS stats; // the above values are short-lived, this tracks stats for the life of the queue
+
+    RL_FEC_SEQUENCE rlFecSequence; // CLUE: last finished FEC block, for Rubylight's 0x5539 report
 } RTP_VIDEO_QUEUE, *PRTP_VIDEO_QUEUE;
 
 #define RTPF_RET_QUEUED    0

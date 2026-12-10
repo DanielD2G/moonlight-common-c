@@ -90,6 +90,22 @@ static void removeEntryFromList(PRTPV_QUEUE_LIST list, PRTPV_QUEUE_ENTRY entry) 
     list->count--;
 }
 
+// CLUE: tells Rubylight's 0x5539 tally that the current FEC block finished. Rebuilt blocks
+// count up to the last shard that arrived; given-up ones count whole. Cheap: no locks.
+static void noteRlFecBlock(PRTP_VIDEO_QUEUE queue, bool unrecovered, uint32_t arrivedShards) {
+    RL_FEC_BLOCK block;
+
+    block.frame = queue->currentFrameNumber;
+    block.blockIndex = (uint8_t)queue->multiFecCurrentBlockNumber;
+    block.blockCount = (uint8_t)(queue->multiFecLastBlockNumber + 1);
+    block.dataShards = queue->bufferDataPackets;
+    block.parityShards = queue->bufferParityPackets;
+    block.arrivedShards = arrivedShards;
+    block.missingShards = queue->missingPackets;
+    block.unrecovered = unrecovered;
+    RlFecReportNoteBlock(&queue->rlFecSequence, &block, PltGetMillis());
+}
+
 static void reportFinalFrameFecStatus(PRTP_VIDEO_QUEUE queue) {
     SS_FRAME_FEC_STATUS fecStatus;
 
@@ -596,6 +612,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         if (queue->pendingFecBlockList.count != 0) {
             // Report the final status of the FEC queue before dropping this frame
             reportFinalFrameFecStatus(queue);
+            noteRlFecBlock(queue, true, queue->pendingFecBlockList.count); // CLUE
 
             if (queue->multiFecLastBlockNumber != 0) {
                 Limelog("Unrecoverable frame %d (block %d of %d): %d+%d=%d received < %d needed\n",
@@ -771,6 +788,9 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         // Try to submit this frame. If we haven't received enough packets,
         // this will fail and we'll keep waiting.
         if (reconstructFrame(queue) == 0) {
+            // CLUE: the block is complete or rebuilt
+            noteRlFecBlock(queue, false, queue->receivedDataPackets + queue->receivedParityPackets);
+
             // Stage the complete FEC block for use once reassembly is complete
             stageCompleteFecBlock(queue);
 

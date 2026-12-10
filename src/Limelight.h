@@ -1067,6 +1067,11 @@ int LiGetHostControlMessages(uint16_t* ids, int maxIds);
 // on success, -1 when the host did not advertise messageType, -2 without a live control stream.
 int LiSendHostControlMessage(uint16_t messageType, const void* payload, uint16_t length, bool reliable);
 
+// Turns Rubylight's once-a-second FEC loss report (0x5539) on or off for this connection. The
+// client turns it on only when the host lists 0x5539 in DESCRIBE and serverinfo has
+// FecControlVersion >= 1. Off at every connection start.
+void LiSetFecReportsEnabled(bool enabled);
+
 #ifdef __cplusplus
 }
 #endif

@@ -150,6 +150,8 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 // CLUE: async callback index for host control messages; not an index into packetTypes
 #define IDX_RL_HOST_CONTROL_MESSAGE 1000
 
+static void sendRlFecReportIfDue(void); // CLUE
+
 #define CONTROL_STREAM_TIMEOUT_SEC 10
 #define CONTROL_STREAM_LINGER_TIMEOUT_SEC 2
 
@@ -1587,6 +1589,11 @@ static void lossStatsThreadFunc(void* context) {
                 return;
             }
 
+            // CLUE: Rubylight's FEC loss report, once a second (sooner after an unrecovered block)
+            if (IS_SUNSHINE()) {
+                sendRlFecReportIfDue();
+            }
+
             // CLUE: refresh the host clock offset 5 times a second
             if (CaptureTimingEnabled && (++captureClockTick % 2) == 0) {
                 sendCaptureClockRequest();
@@ -2272,6 +2279,26 @@ int LiSendHostControlMessage(uint16_t messageType, const void* payload, uint16_t
     }
     return sendMessageEnet((short)messageType, (short)length, payload, CTRL_CHANNEL_GENERIC,
                            reliable ? ENET_PACKET_FLAG_RELIABLE : 0, false) ? 0 : -2;
+}
+
+void LiSetFecReportsEnabled(bool enabled) {
+    RlFecReportSetEnabled(enabled && RlControlListHas(&HostControlMessages, RL_FEC_REPORT_MESSAGE_TYPE));
+}
+
+// CLUE: sends Rubylight's FEC loss report when one is due; called every periodic-ping tick
+static void sendRlFecReportIfDue(void) {
+    RL_FEC_REPORT report;
+    uint8_t payload[RL_FEC_REPORT_BYTES];
+
+    if (!encryptedControlStream || !RlFecReportTake(PltGetMillis(), &report)) {
+        return;
+    }
+    RlFecEncodeReport(&report, payload);
+    // Unreliable (sequenced, as Nightjar sends it): a lost report is replaced a second later
+    if (!sendMessageEnet(RL_FEC_REPORT_MESSAGE_TYPE, sizeof(payload), payload,
+                         CTRL_CHANNEL_GENERIC, 0, false)) {
+        Limelog("FEC report %u not sent: %d\n", report.seq, (int)LastSocketError());
+    }
 }
 
 bool LiGetCurrentHostDisplayHdrMode(void) {
