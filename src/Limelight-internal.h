@@ -12,6 +12,8 @@
 #include "ByteBuffer.h"
 #include "RubylightExt.h" // CLUE
 #include "RlFecReport.h" // CLUE
+#include "ClueMicWire.h" // CLUE
+#include "ClueMicrophone.h" // CLUE
 
 #include <enet/enet.h>
 

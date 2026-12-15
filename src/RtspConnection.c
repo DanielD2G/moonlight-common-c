@@ -1164,6 +1164,9 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
         }
         EncryptionFeaturesEnabled = 0;
 
+        // CLUE: whether the host offers the client microphone stream
+        ClueMicOnDescribe(response.payload, EncryptionFeaturesSupported);
+
         // Parse the Opus surround parameters out of the RTSP DESCRIBE response.
         ret = parseOpusConfigurations(&response);
         if (ret != 0) {
@@ -1337,6 +1340,30 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
         }
 
         freeMessage(&response);
+    }
+
+    // CLUE: set up the microphone stream when the client asked for it and the host offers it.
+    // A failure leaves the microphone off and the rest of the stream unchanged.
+    if (ClueMicWantsSetup()) {
+        RTSP_MESSAGE response;
+        int error = -1;
+
+        if (setupStream(&response,
+                        AppVersionQuad[0] >= 5 ? "streamid=mic/0/0" : "streamid=mic",
+                        &error)) {
+            uint16_t micPort = 0;
+
+            if (response.message.response.statusCode == 200 &&
+                !parseServerPortFromTransport(&response, &micPort)) {
+                micPort = 0;
+            }
+            ClueMicOnSetup(response.message.response.statusCode, micPort,
+                           getOptionContent(response.options, CLUE_MIC_FRAMING_HEADER));
+            freeMessage(&response);
+        }
+        else {
+            ClueMicOnSetup(error, 0, NULL);
+        }
     }
 
     {

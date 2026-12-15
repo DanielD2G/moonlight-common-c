@@ -76,6 +76,9 @@ void LiStopConnection(void) {
     // Set the interrupted flag
     LiInterruptConnection();
 
+    // CLUE: close the microphone socket if the client did not stop it first
+    LiClueMicStop();
+
     if (stage == STAGE_INPUT_STREAM_START) {
         Limelog("Stopping input stream...");
         stopInputStream();
@@ -246,6 +249,7 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
     // CLUE: read again from this connection's DESCRIBE answer
     HostControlMessages.count = 0;
     RlFecReportReset();
+    ClueMicReset(); // CLUE: the microphone is negotiated again for each connection
 
     // Replace missing callbacks with placeholders
     fixupMissingCallbacks(&drCallbacks, &arCallbacks, &clCallbacks);

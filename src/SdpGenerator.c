@@ -307,6 +307,15 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
             EncryptionFeaturesEnabled |= SS_ENC_AUDIO;
         }
 
+        // CLUE: the microphone stream was set up; hosts take it only encrypted. Single PKCS#7
+        // framing is asked for only when the host offered it in the SETUP answer.
+        if (ClueMicEnabledInAnnounce()) {
+            EncryptionFeaturesEnabled |= CLUE_MIC_SS_ENC_MICROPHONE;
+            if (ClueMicSinglePkcs7()) {
+                err |= addAttributeString(&optionHead, CLUE_MIC_FRAMING_ATTRIBUTE, "1");
+            }
+        }
+
         snprintf(payloadStr, sizeof(payloadStr), "%" PRIu32, EncryptionFeaturesEnabled);
         err |= addAttributeString(&optionHead, "x-ss-general.encryptionEnabled", payloadStr);
 
