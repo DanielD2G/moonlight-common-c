@@ -475,6 +475,13 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
             // Enable HDR if requested
             if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_10BIT) {
                 err |= addAttributeString(&optionHead, "x-nv-video[0].dynamicRangeMode", "1");
+
+                // CLUE: the Rubylight HDR format chosen from the DESCRIBE (0: stock PQ, no line)
+                if (AnnouncedHdrFormat != 0) {
+                    char hdrFormatStr[4];
+                    snprintf(hdrFormatStr, sizeof(hdrFormatStr), "%u", AnnouncedHdrFormat);
+                    err |= addAttributeString(&optionHead, "x-rl-video[0].hdrFormat", hdrFormatStr);
+                }
             }
             else {
                 err |= addAttributeString(&optionHead, "x-nv-video[0].dynamicRangeMode", "0");

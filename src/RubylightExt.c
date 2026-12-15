@@ -84,3 +84,57 @@ bool RlControlListHas(const RL_CONTROL_LIST* list, uint16_t id) {
     }
     return false;
 }
+
+#define RL_HDR_FORMATS_ATTRIBUTE "a=x-rl-video.hdrFormats:"
+
+uint8_t RlParseHdrFormats(const char* sdp) {
+    const char* p = sdp;
+    size_t attributeLength = strlen(RL_HDR_FORMATS_ATTRIBUTE);
+
+    if (sdp == NULL) {
+        return 0;
+    }
+    while ((p = strstr(p, RL_HDR_FORMATS_ATTRIBUTE)) != NULL) {
+        // Only at the start of a line
+        if (p == sdp || p[-1] == '\n') {
+            const char* v = p + attributeLength;
+            unsigned value = 0;
+            int digits = 0;
+
+            while (*v >= '0' && *v <= '9' && digits < 4) {
+                value = value * 10 + (unsigned)(*v - '0');
+                digits++;
+                v++;
+            }
+            while (*v == ' ' || *v == '\t') v++;
+            if (digits == 0 || value > 255 || (*v != '\0' && *v != '\r' && *v != '\n')) {
+                return 0;
+            }
+            return (uint8_t)value;
+        }
+        p += attributeLength;
+    }
+    return 0;
+}
+
+uint8_t RlChooseHdrFormat(uint8_t requested, uint8_t offered, bool tenBit, bool hevc, bool av1) {
+    // Exactly one format bit, and never an offer flag
+    if (requested == 0 || (requested & RL_HDR_ALL) != requested || (requested & (requested - 1)) != 0) {
+        return 0;
+    }
+    if ((offered & requested) == 0 || !tenBit) {
+        return 0;
+    }
+    switch (requested) {
+    case RL_HDR_DV_81:
+    case RL_HDR_DV_84:
+        return hevc ? requested : 0;
+    case RL_HDR_DV_101:
+        return av1 ? requested : 0;
+    case RL_HDR_HLG:
+        return hevc || av1 ? requested : 0;
+    default:
+        // PQ is what HDR already is: nothing to ask for
+        return 0;
+    }
+}
