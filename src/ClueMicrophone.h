@@ -4,9 +4,10 @@
 // offers it (ClueMicWire.h). A host that does not offer it, or a client that does not ask, sees no
 // change at all: no extra RTSP request, SDP attribute, socket or thread.
 //
-// Threads: LiClueMicSetRequested() before the connection starts; LiClueMicStart(),
-// LiClueMicSendOpus() and LiClueMicStop() from the client's microphone thread or with it stopped.
-// LiClueMicSendOpus() must not run concurrently with LiClueMicStop() or LiStopConnection().
+// Threads: LiClueMicSetRequested() before the connection starts; LiClueMicStart() and
+// LiClueMicSendOpus() from the client's microphone thread.
+// LiClueMicStop() and LiStopConnection() may run while the microphone thread sends: a lock makes
+// the stop wait for at most the packet in flight, and any send after it returns an error.
 #pragma once
 
 #include <stdbool.h>
@@ -25,7 +26,7 @@ bool LiClueMicNegotiated(void);
 // negotiated or the socket could not be opened.
 int LiClueMicStart(void);
 
-// Encrypts and sends one Opus packet (mono, 48 kHz). Allocates nothing and never blocks.
+// Encrypts and sends one Opus packet (mono, 48 kHz). Allocates nothing; the socket never blocks.
 // Returns 0, or a negative value when the packet was not sent.
 int LiClueMicSendOpus(const unsigned char* opus, int length);
 

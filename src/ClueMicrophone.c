@@ -14,6 +14,25 @@ static uint32_t riKeyId;
 static uint16_t sequence;
 static uint32_t packetsSent;
 
+// Start, send and stop hold this lock, so LiStopConnection() can close the socket while the
+// client's microphone thread is anywhere, even still sending: a send after the stop finds no
+// socket and returns. A send holds it only to encrypt and hand one datagram to a non-blocking
+// socket, so a stop waits for at most one packet. Statically initialized and kept for the life of
+// the process, so it is outside the platform layer's count of live mutexes.
+#if defined(LC_WINDOWS)
+static SRWLOCK micLock = SRWLOCK_INIT;
+#define MIC_LOCK() AcquireSRWLockExclusive(&micLock)
+#define MIC_UNLOCK() ReleaseSRWLockExclusive(&micLock)
+#elif defined(LC_POSIX)
+static pthread_mutex_t micLock = PTHREAD_MUTEX_INITIALIZER;
+#define MIC_LOCK() pthread_mutex_lock(&micLock)
+#define MIC_UNLOCK() pthread_mutex_unlock(&micLock)
+#else
+// Consoles: Clue builds only Android; there the caller must not stop while sending
+#define MIC_LOCK() ((void)0)
+#define MIC_UNLOCK() ((void)0)
+#endif
+
 // Packet buffers, reused for every packet: the plaintext with room for the legacy inner padding,
 // and the datagram with room for the cipher's PKCS#7 block.
 static unsigned char plaintext[CLUE_MIC_MAX_OPUS_BYTES + 16];
@@ -67,7 +86,7 @@ bool LiClueMicNegotiated(void) {
     return setUp;
 }
 
-int LiClueMicStart(void) {
+static int startLocked(void) {
     if (!setUp) {
         return -1;
     }
@@ -102,7 +121,7 @@ int LiClueMicStart(void) {
     return 0;
 }
 
-int LiClueMicSendOpus(const unsigned char* opus, int length) {
+static int sendLocked(const unsigned char* opus, int length) {
     unsigned char iv[16];
     int plaintextLength;
     int cipherLength = 0;
@@ -138,7 +157,7 @@ int LiClueMicSendOpus(const unsigned char* opus, int length) {
     return 0;
 }
 
-void LiClueMicStop(void) {
+static void stopLocked(void) {
     if (micSocket != INVALID_SOCKET) {
         closeSocket(micSocket);
         micSocket = INVALID_SOCKET;
@@ -148,4 +167,27 @@ void LiClueMicStop(void) {
         PltDestroyCryptoContext(micCryptoCtx);
         micCryptoCtx = NULL;
     }
+}
+
+int LiClueMicStart(void) {
+    int err;
+    MIC_LOCK();
+    err = startLocked();
+    MIC_UNLOCK();
+    return err;
+}
+
+int LiClueMicSendOpus(const unsigned char* opus, int length) {
+    int err;
+
+    MIC_LOCK();
+    err = sendLocked(opus, length);
+    MIC_UNLOCK();
+    return err;
+}
+
+void LiClueMicStop(void) {
+    MIC_LOCK();
+    stopLocked();
+    MIC_UNLOCK();
 }
