@@ -50,6 +50,10 @@ extern bool HostSupportsCaptureTiming;
 extern bool CaptureTimingEnabled;
 // CLUE: the Rubylight control messages the host takes (a=x-rl-control in DESCRIBE)
 extern RL_CONTROL_LIST HostControlMessages;
+// CLUE: the Rubylight HDR format the client wants (LiSetRequestedHdrFormat), and the one this
+// connection's ANNOUNCE asked for (0: none, the stream is stock HDR10 or SDR)
+extern uint8_t RequestedHdrFormat;
+extern uint8_t AnnouncedHdrFormat;
 
 // Encryption flags shared by Sunshine and Moonlight in RTSP
 #define SS_ENC_CONTROL_V2 0x01

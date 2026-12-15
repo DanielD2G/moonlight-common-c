@@ -1072,6 +1072,17 @@ int LiSendHostControlMessage(uint16_t messageType, const void* payload, uint16_t
 // FecControlVersion >= 1. Off at every connection start.
 void LiSetFecReportsEnabled(bool enabled);
 
+// CLUE: the Rubylight HDR format (one bit of rubylight_protocol::hdr: 2 HLG, 4 Dolby Vision 8.1,
+// 8 Dolby Vision 8.4, 16 Dolby Vision 10.1) the client wants for its next connections, or 0 for
+// none. It is asked for in the ANNOUNCE only when the host's DESCRIBE offers it
+// (a=x-rl-video.hdrFormats), the stream is HDR, and the negotiated codec carries it. With 0 the
+// ANNOUNCE is unchanged. Kept until changed: call it before every LiStartConnection.
+void LiSetRequestedHdrFormat(uint8_t format);
+
+// CLUE: the HDR format this connection's ANNOUNCE asked for, 0 when none (stock HDR10 or SDR).
+// Valid once the RTSP handshake is done, so from the video decoder's setup callback on.
+uint8_t LiGetAnnouncedHdrFormat(void);
+
 #ifdef __cplusplus
 }
 #endif
