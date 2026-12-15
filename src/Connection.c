@@ -36,6 +36,8 @@ uint32_t SunshineFeatureFlags;
 bool HostSupportsCaptureTiming;
 bool CaptureTimingEnabled;
 RL_CONTROL_LIST HostControlMessages; // CLUE: Rubylight a=x-rl-control ids
+uint8_t RequestedHdrFormat; // CLUE: kept across connections, set by the client
+uint8_t AnnouncedHdrFormat; // CLUE: per connection
 uint32_t EncryptionFeaturesSupported;
 uint32_t EncryptionFeaturesRequested;
 uint32_t EncryptionFeaturesEnabled;
@@ -245,6 +247,7 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
 
     // CLUE: read again from this connection's DESCRIBE answer
     HostControlMessages.count = 0;
+    AnnouncedHdrFormat = 0;
     RlFecReportReset();
 
     // Replace missing callbacks with placeholders

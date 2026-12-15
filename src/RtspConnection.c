@@ -1155,6 +1155,18 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             Limelog("Host takes %d Rubylight control messages\n", HostControlMessages.count);
         }
 
+        // CLUE: the Rubylight HDR format the client wants, if this stream offers it and its codec
+        // carries it. Nothing is asked for when the client wants none (RequestedHdrFormat 0).
+        if (RequestedHdrFormat != 0) {
+            uint8_t offered = RlParseHdrFormats(response.payload);
+            AnnouncedHdrFormat = RlChooseHdrFormat(RequestedHdrFormat, offered,
+                                                   (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_10BIT) != 0,
+                                                   (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_H265) != 0,
+                                                   (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) != 0);
+            Limelog("Rubylight HDR format: wanted %u, offered %u, asking for %u\n",
+                    RequestedHdrFormat, offered, AnnouncedHdrFormat);
+        }
+
         // Look for the Sunshine encryption flags in the SDP attributes
         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {
             EncryptionFeaturesSupported = 0;

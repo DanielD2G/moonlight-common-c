@@ -2285,6 +2285,15 @@ void LiSetFecReportsEnabled(bool enabled) {
     RlFecReportSetEnabled(enabled && RlControlListHas(&HostControlMessages, RL_FEC_REPORT_MESSAGE_TYPE));
 }
 
+// CLUE: Rubylight HDR formats (see Limelight.h); the choice is made in the RTSP handshake
+void LiSetRequestedHdrFormat(uint8_t format) {
+    RequestedHdrFormat = format;
+}
+
+uint8_t LiGetAnnouncedHdrFormat(void) {
+    return AnnouncedHdrFormat;
+}
+
 // CLUE: sends Rubylight's FEC loss report when one is due; called every periodic-ping tick
 static void sendRlFecReportIfDue(void) {
     RL_FEC_REPORT report;
